@@ -1,0 +1,5 @@
+node_modules/
+.npmcache/
+shots/
+server.mjs
+surge-auth.mjs
