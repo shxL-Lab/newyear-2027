@@ -806,9 +806,9 @@ section{position:relative;padding:78px 20px 20px}
   var qp = new URLSearchParams(location.search);
   var clean = function (s) { return String(s || '').replace(/[<>]/g, '').trim().slice(0, 16); };
   var toName = clean(qp.get('to'));
-  var fromName = clean(qp.get('from')) || '袁奥';
   var variant = String(qp.get('v') || '').toLowerCase();
   var isNet = variant === 'net' || variant === 'wangyou' || variant === '网友';
+  var fromName = clean(qp.get('from')) || (isNet ? '倾城独爱画中仙' : '袁奥');
   document.getElementById('fromName').textContent = fromName;
   if (isNet) {
     document.getElementById('p1').textContent = '这一年辛苦啦。谢谢你出现在我的屏幕里。虽然我们可能隔着千里、甚至还没见过面，但能在茫茫人海里认识你，真的是一件很奇妙也很幸运的事。';
@@ -922,7 +922,8 @@ section{position:relative;padding:78px 20px 20px}
   fireBtn.addEventListener('click', function () {
     armAudio();
     var r = fireBtn.getBoundingClientRect();
-    launchFirework(r.left + r.width / 2 + rand(-40, 40), Math.max(70, r.top - rand(120, 200)), { count: 110, word: pickWish(), shape: pickShape() });
+    var maxY = Math.max(110, r.top - 80);
+    launchFirework(rand(W * 0.1, W * 0.9), rand(70, maxY), { count: 110, word: pickWish(), shape: pickShape() });
   });
 
   document.addEventListener('click', function (e) {
