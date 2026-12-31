@@ -47,9 +47,12 @@ body{margin:0;background:#04051a;color:var(--ink);font-family:var(--sans);line-h
 .brand{font-family:var(--serif);letter-spacing:.22em;font-size:11px;color:rgba(246,240,228,.72);white-space:nowrap}
 .brand::before{content:"✦";color:var(--gold);margin-right:8px;font-size:10px}
 .sound{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);color:rgba(246,240,228,.82);font:inherit;font-size:10.5px;letter-spacing:.1em;cursor:pointer;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);transition:.25s}
+.audio-ctl{display:flex;align-items:center;gap:6px}
+.audio-ctl .sound{padding:7px 10px;letter-spacing:.04em;white-space:nowrap}
 .sound:active{transform:scale(.95)}
 .sound[aria-pressed="false"]{opacity:.55}
 .s-ico{color:var(--gold);font-size:12px}
+@media (max-width:360px){.audio-ctl{gap:4px}.audio-ctl .sound{padding:6px 8px;font-size:9.5px}}
 
 .hero-main{margin:auto;width:100%;display:flex;flex-direction:column;align-items:center;text-align:center;padding:8px 0 4px}
 .kicker{margin:0 0 2px;font-size:11px;letter-spacing:.42em;text-indent:.42em;color:rgba(246,240,228,.62)}
@@ -173,9 +176,10 @@ section{position:relative;padding:78px 20px 20px}
 <header class="hero" id="top">
   <div class="topbar">
     <span class="brand">DEC 31 · 2026</span>
-    <button class="sound" id="soundBtn" type="button" aria-pressed="true" aria-label="切换音效">
-      <span class="s-ico">♪</span><span id="soundTxt">音效 开</span>
-    </button>
+    <div class="audio-ctl">
+      <button class="sound" id="musicBtn" type="button" aria-pressed="true" aria-label="切换背景音乐"><span class="s-ico">♫</span><span id="musicTxt">音乐 开</span></button>
+      <button class="sound" id="sfxBtn" type="button" aria-pressed="true" aria-label="切换音效"><span class="s-ico">✦</span><span id="sfxTxt">音效 开</span></button>
+    </div>
   </div>
 
   <div class="hero-main">
@@ -190,7 +194,7 @@ section{position:relative;padding:78px 20px 20px}
     </div>
     <p class="tagline">不管这一年过得怎么样，<br>今晚，我们一起发光。</p>
     <button class="cta" id="fireBtn" type="button">点亮夜空</button>
-    <p class="hint">轻触夜空，也有惊喜</p>
+    <p class="hint">轻触夜空，音乐与烟花一起升起</p>
   </div>
 
   <a class="scroll" href="#letter" aria-label="下滑看信"><span>下滑</span><i></i></a>
@@ -478,7 +482,9 @@ section{position:relative;padding:78px 20px 20px}
   }
 
   /* ================= sound ================= */
-  var actx = null, master = null, soundOn = true;
+  var actx = null, master = null, sfxBus = null, musicBus = null, reverbIn = null;
+  var musicOn = true, sfxOn = true;
+  var musicTimer = null, nextBar = 0, barIdx = 0;
 
   function ensureAudio() {
     if (actx) return actx;
@@ -487,15 +493,40 @@ section{position:relative;padding:78px 20px 20px}
     try {
       actx = new AC();
       master = actx.createGain();
-      master.gain.value = 0.16;
+      master.gain.value = 0.8;
       master.connect(actx.destination);
+      sfxBus = actx.createGain();
+      sfxBus.gain.value = 0.5;
+      sfxBus.connect(master);
+      musicBus = actx.createGain();
+      musicBus.gain.value = 0.6;
+      musicBus.connect(master);
+      /* soft hall reverb, generated locally (no external audio files) */
+      var sr = actx.sampleRate, len = Math.floor(sr * 2.4);
+      var ir = actx.createBuffer(2, len, sr);
+      for (var ch = 0; ch < 2; ch++) {
+        var d = ir.getChannelData(ch);
+        for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.8);
+      }
+      var conv = actx.createConvolver();
+      conv.buffer = ir;
+      var wet = actx.createGain();
+      wet.gain.value = 0.3;
+      conv.connect(wet);
+      wet.connect(master);
+      reverbIn = actx.createGain();
+      reverbIn.gain.value = 1;
+      reverbIn.connect(conv);
+      musicBus.connect(reverbIn);
     } catch (e) { actx = null; }
     return actx;
   }
   function armAudio() {
-    if (!soundOn) return;
+    if (!musicOn && !sfxOn) return;
     var c = ensureAudio();
-    if (c && c.state === 'suspended') { try { c.resume(); } catch (e) {} }
+    if (!c) return;
+    if (c.state === 'suspended') { try { c.resume(); } catch (e) {} }
+    if (musicOn) startMusic();
   }
   function noiseBuf(dur) {
     var sr = actx.sampleRate, len = Math.max(1, Math.floor(sr * dur));
@@ -503,8 +534,93 @@ section{position:relative;padding:78px 20px 20px}
     for (var i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     return buf;
   }
+
+  /* ---- music-box / bell voice ---- */
+  var mtof = function (m) { return 440 * Math.pow(2, (m - 69) / 12); };
+  function bell(midi, t, gain, dur, dest) {
+    if (!actx) return;
+    var f = mtof(midi);
+    var o1 = actx.createOscillator(); o1.type = 'sine'; o1.frequency.value = f;
+    var o2 = actx.createOscillator(); o2.type = 'sine'; o2.frequency.value = f * 2;
+    var o3 = actx.createOscillator(); o3.type = 'triangle'; o3.frequency.value = f;
+    var g2 = actx.createGain(); g2.gain.value = 0.16;
+    var g3 = actx.createGain(); g3.gain.value = 0.22;
+    var g = actx.createGain();
+    o1.connect(g); o2.connect(g2); g2.connect(g); o3.connect(g3); g3.connect(g);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(gain, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    g.connect(dest || musicBus);
+    o1.start(t); o2.start(t); o3.start(t);
+    o1.stop(t + dur + 0.05); o2.stop(t + dur + 0.05); o3.stop(t + dur + 0.05);
+  }
+  function padNote(midi, t, dur) {
+    if (!actx) return;
+    var f = mtof(midi);
+    var o = actx.createOscillator(); o.type = 'triangle'; o.frequency.value = f;
+    var o2 = actx.createOscillator(); o2.type = 'sine'; o2.frequency.value = f * 1.004;
+    var lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 600;
+    var g = actx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.032, t + 1.2);
+    g.gain.setValueAtTime(0.032, t + Math.max(dur - 1, 0.5));
+    g.gain.linearRampToValueAtTime(0.0001, t + dur + 0.7);
+    o.connect(lp); o2.connect(lp); lp.connect(g); g.connect(musicBus);
+    o.start(t); o2.start(t); o.stop(t + dur + 0.8); o2.stop(t + dur + 0.8);
+  }
+
+  /* ---- warm looping background music (original, synthesized) ---- */
+  var MUSIC = [
+    [53, 57, 60], [52, 55, 60], [50, 53, 57], [46, 50, 53],
+    [53, 57, 60], [48, 52, 55], [46, 50, 53], [48, 52, 55]
+  ];
+  var BEAT = 1.05, BAR = BEAT * 4, EIGHTH = BEAT / 2;
+  function playBar(i, t) {
+    var chord = MUSIC[i % MUSIC.length];
+    var pool = [chord[0] + 12, chord[1] + 12, chord[2] + 12, chord[0] + 24];
+    var pat = [0, 1, 2, 3, 2, 1, 0, 2];
+    for (var k = 0; k < 8; k++) {
+      var acc = (k === 0 || k === 4) ? 1 : 0.62;
+      bell(pool[pat[k]], t + k * EIGHTH, 0.2 * acc, 1.7);
+    }
+    for (var j = 0; j < 3; j++) padNote(chord[j], t, BAR);
+    if (Math.random() < 0.75) bell(pool[3] + 12, t + EIGHTH * 5, 0.055, 2.4);
+  }
+  function scheduleMusic() {
+    if (!actx || !musicOn) return;
+    if (nextBar < actx.currentTime) nextBar = actx.currentTime + 0.12;
+    var guard = 0;
+    while (nextBar < actx.currentTime + 1.6 && guard < 6) {
+      playBar(barIdx, nextBar);
+      nextBar += BAR;
+      barIdx++;
+      guard++;
+    }
+  }
+  function startMusic() {
+    if (!actx || !musicOn || musicTimer) return;
+    try {
+      musicBus.gain.cancelScheduledValues(actx.currentTime);
+      musicBus.gain.setValueAtTime(0.6, actx.currentTime);
+    } catch (e) {}
+    nextBar = actx.currentTime + 0.25;
+    barIdx = 0;
+    scheduleMusic();
+    musicTimer = setInterval(scheduleMusic, 350);
+  }
+  function stopMusic() {
+    if (musicTimer) { clearInterval(musicTimer); musicTimer = null; }
+    if (actx && musicBus) {
+      try {
+        musicBus.gain.cancelScheduledValues(actx.currentTime);
+        musicBus.gain.setTargetAtTime(0, actx.currentTime, 0.06);
+      } catch (e) {}
+    }
+  }
+
+  /* ---- sound effects ---- */
   function sfxLaunch() {
-    if (!soundOn || !actx) return;
+    if (!sfxOn || !actx) return;
     var t = actx.currentTime, dur = 0.5;
     var src = actx.createBufferSource(); src.buffer = noiseBuf(dur);
     var f = actx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 0.8;
@@ -514,11 +630,20 @@ section{position:relative;padding:78px 20px 20px}
     g.gain.setValueAtTime(0.0001, t);
     g.gain.linearRampToValueAtTime(0.1, t + dur * 0.75);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    src.connect(f); f.connect(g); g.connect(master);
+    src.connect(f); f.connect(g); g.connect(sfxBus);
     src.start(t); src.stop(t + dur);
+    var o = actx.createOscillator(); o.type = 'sine';
+    o.frequency.setValueAtTime(240, t);
+    o.frequency.exponentialRampToValueAtTime(880, t + 0.46);
+    var og = actx.createGain();
+    og.gain.setValueAtTime(0.0001, t);
+    og.gain.linearRampToValueAtTime(0.045, t + 0.18);
+    og.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
+    o.connect(og); og.connect(sfxBus);
+    o.start(t); o.stop(t + 0.52);
   }
   function sfxBoom() {
-    if (!soundOn || !actx) return;
+    if (!sfxOn || !actx) return;
     var t = actx.currentTime;
     var o = actx.createOscillator(); o.type = 'sine';
     o.frequency.setValueAtTime(95, t);
@@ -526,27 +651,64 @@ section{position:relative;padding:78px 20px 20px}
     var og = actx.createGain();
     og.gain.setValueAtTime(0.45, t);
     og.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
-    o.connect(og); og.connect(master);
+    o.connect(og); og.connect(sfxBus);
     o.start(t); o.stop(t + 0.55);
     var s = actx.createBufferSource(); s.buffer = noiseBuf(0.7);
     var f = actx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 1200;
     var g = actx.createGain();
     g.gain.setValueAtTime(0.2, t);
     g.gain.exponentialRampToValueAtTime(0.0001, t + 0.65);
-    s.connect(f); f.connect(g); g.connect(master);
+    s.connect(f); f.connect(g); g.connect(sfxBus);
     s.start(t);
+    /* crackles */
+    for (var i = 0; i < 6; i++) {
+      var nt = t + 0.06 + Math.random() * 0.55;
+      var cs = actx.createBufferSource(); cs.buffer = noiseBuf(0.05);
+      var cf = actx.createBiquadFilter(); cf.type = 'highpass'; cf.frequency.value = 3200;
+      var cg = actx.createGain();
+      cg.gain.setValueAtTime(0.09, nt);
+      cg.gain.exponentialRampToValueAtTime(0.0001, nt + 0.05);
+      cs.connect(cf); cf.connect(cg); cg.connect(sfxBus);
+      cs.start(nt); cs.stop(nt + 0.06);
+    }
+    bell([84, 86, 88, 91, 93][(Math.random() * 5) | 0], t + 0.08, 0.06, 1.3, sfxBus);
   }
   function tinyChime() {
-    if (!soundOn || !actx) return;
+    if (!sfxOn || !actx) return;
     var t = actx.currentTime;
-    var o = actx.createOscillator(); o.type = 'sine';
-    o.frequency.setValueAtTime(880, t);
-    var g = actx.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(0.12, t + 0.02);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
-    o.connect(g); g.connect(master);
-    o.start(t); o.stop(t + 0.55);
+    bell(81, t, 0.1, 0.9, sfxBus);
+    bell(88, t + 0.09, 0.09, 1.2, sfxBus);
+  }
+  function sfxStar(i) {
+    if (!sfxOn || !actx) return;
+    var scale = [72, 74, 76, 79, 81, 84, 86, 88];
+    var t = actx.currentTime;
+    bell(scale[i % scale.length], t, 0.22, 1.9, sfxBus);
+    bell(scale[i % scale.length] + 12, t + 0.02, 0.06, 1.1, sfxBus);
+  }
+  function sfxAllStars() {
+    if (!sfxOn || !actx) return;
+    var t = actx.currentTime + 0.1;
+    var notes = [77, 81, 84, 89, 93];
+    for (var i = 0; i < notes.length; i++) bell(notes[i], t + i * 0.11, 0.2, 2.4, sfxBus);
+  }
+  function sfxReveal() {
+    if (!sfxOn || !actx) return;
+    var t = actx.currentTime + 0.05;
+    var notes = [77, 81, 84, 89];
+    for (var i = 0; i < notes.length; i++) bell(notes[i], t + i * 0.12, 0.09, 2.2, sfxBus);
+  }
+  function sfxFanfare() {
+    if (!sfxOn || !actx) return;
+    var t = actx.currentTime + 0.2;
+    var seq = [
+      [77, 0], [81, 0.16], [84, 0.32], [89, 0.48],
+      [79, 0.9], [84, 1.06], [88, 1.22], [91, 1.38],
+      [81, 1.8], [86, 1.96], [89, 2.12], [93, 2.28], [96, 2.44]
+    ];
+    for (var i = 0; i < seq.length; i++) bell(seq[i][0], t + seq[i][1], 0.2, 2.6, sfxBus);
+    var chord = [77, 81, 84, 89, 93];
+    for (var j = 0; j < chord.length; j++) bell(chord[j], t + 3.1, 0.15, 3.4, sfxBus);
   }
 
   /* ================= UI: time, personalization ================= */
@@ -613,6 +775,7 @@ section{position:relative;padding:78px 20px 20px}
     countdown.hidden = true;
     yearEl.classList.add('party');
     showToast(targetYear + '，新年快乐！');
+    sfxFanfare();
     bigShow(initial);
   }
   var cdTimer = null;
@@ -642,20 +805,33 @@ section{position:relative;padding:78px 20px 20px}
     cdTimer = setTimeout(tickCountdown, (left % 1000) + 20);
   }
 
-  /* ================= UI: sound button ================= */
-  var soundBtn = document.getElementById('soundBtn');
-  var soundTxt = document.getElementById('soundTxt');
+  /* ================= UI: sound buttons ================= */
+  var musicBtn = document.getElementById('musicBtn');
+  var musicTxt = document.getElementById('musicTxt');
+  var sfxBtn = document.getElementById('sfxBtn');
+  var sfxTxt = document.getElementById('sfxTxt');
   function renderSound() {
-    soundBtn.setAttribute('aria-pressed', soundOn ? 'true' : 'false');
-    soundTxt.textContent = soundOn ? '音效 开' : '音效 关';
+    musicBtn.setAttribute('aria-pressed', musicOn ? 'true' : 'false');
+    sfxBtn.setAttribute('aria-pressed', sfxOn ? 'true' : 'false');
+    musicTxt.textContent = musicOn ? '音乐 开' : '音乐 关';
+    sfxTxt.textContent = sfxOn ? '音效 开' : '音效 关';
   }
-  soundBtn.addEventListener('click', function () {
-    soundOn = !soundOn;
-    if (soundOn) { armAudio(); tinyChime(); }
+  musicBtn.addEventListener('click', function () {
+    musicOn = !musicOn;
+    if (musicOn) { armAudio(); } else { stopMusic(); }
+    renderSound();
+  });
+  sfxBtn.addEventListener('click', function () {
+    sfxOn = !sfxOn;
+    if (sfxOn) { armAudio(); tinyChime(); }
     renderSound();
   });
   renderSound();
-  document.addEventListener('pointerdown', function () { armAudio(); }, { passive: true });
+  document.addEventListener('pointerdown', function (e) {
+    var t = e.target;
+    if (t && t.closest && t.closest('.audio-ctl')) return;
+    armAudio();
+  }, { passive: true });
 
   /* ================= UI: fireworks interactions ================= */
   var fireBtn = document.getElementById('fireBtn');
@@ -712,6 +888,7 @@ section{position:relative;padding:78px 20px 20px}
       litWords.appendChild(chip);
       var r = b.getBoundingClientRect();
       armAudio();
+      sfxStar(litCount - 1);
       burstNow(r.left + r.width / 2, r.top + r.height / 2, COLORS[litCount % COLORS.length], 34, null);
       starMsg.textContent = '已点亮 ' + litCount + ' / ' + STAR_DATA.length;
       if (litCount === STAR_DATA.length) {
@@ -720,6 +897,7 @@ section{position:relative;padding:78px 20px 20px}
         starMsg.textContent = targetYear + '，我们还要做朋友。';
         starMsg.classList.add('done');
         showToast('心愿全部点亮 ✦');
+        sfxAllStars();
         bigShow(true);
       }
     });
@@ -731,7 +909,11 @@ section{position:relative;padding:78px 20px 20px}
   if ('IntersectionObserver' in window) {
     var io = new IntersectionObserver(function (entries) {
       entries.forEach(function (en) {
-        if (en.isIntersecting) { en.target.classList.add('in'); io.unobserve(en.target); }
+        if (en.isIntersecting) {
+          en.target.classList.add('in');
+          io.unobserve(en.target);
+          if (en.target.id === 'letter') sfxReveal();
+        }
       });
     }, { threshold: 0.12, rootMargin: '0px 0px -6% 0px' });
     reveals.forEach(function (el) { io.observe(el); });
@@ -779,9 +961,18 @@ section{position:relative;padding:78px 20px 20px}
   }
 
   /* ================= boot ================= */
-  window.__skyDebug = { rockets: rockets, parts: parts, flashes: flashes, launch: launchFirework, burst: burstNow };
+  window.__skyDebug = {
+    rockets: rockets, parts: parts, flashes: flashes, launch: launchFirework, burst: burstNow,
+    audio: function () { return { state: actx ? actx.state : null, musicOn: musicOn, sfxOn: sfxOn, timer: !!musicTimer, bar: barIdx }; },
+    sfx: { star: sfxStar, fanfare: sfxFanfare, all: sfxAllStars },
+    nodes: function () { return { master: master, musicBus: musicBus, sfxBus: sfxBus }; }
+  };
   resize(true);
-  document.addEventListener('visibilitychange', function () { lastT = 0; });
+  document.addEventListener('visibilitychange', function () {
+    lastT = 0;
+    if (!actx) return;
+    try { if (document.hidden) actx.suspend(); else actx.resume(); } catch (e) {}
+  });
   var baseW = window.innerWidth;
   window.addEventListener('resize', function () {
     resize(false);
