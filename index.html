@@ -194,7 +194,7 @@ section{position:relative;padding:78px 20px 20px}
     </div>
     <p class="tagline">不管这一年过得怎么样，<br>今晚，我们一起发光。</p>
     <button class="cta" id="fireBtn" type="button">点亮夜空</button>
-    <p class="hint">轻触夜空，音乐与烟花一起升起</p>
+    <p class="hint">每一次点亮，都是不一样的烟花与祝福</p>
   </div>
 
   <a class="scroll" href="#letter" aria-label="下滑看信"><span>下滑</span><i></i></a>
@@ -206,11 +206,11 @@ section{position:relative;padding:78px 20px 20px}
     <h2 class="section-title">写给你</h2>
     <article class="card">
       <p class="salute">亲爱的 <span id="toName">朋友</span>：</p>
-      <p>这一年辛苦啦。谢谢你出现在我的生活里。不管我们平时见得多还是少、离得远还是近，能有你这个朋友，我都觉得很幸运。</p>
-      <p>新的一年，不用事事顺利，但愿你事事都有人陪。想做的事就去做，累了就回头，我一直在。</p>
+      <p id="p1">这一年辛苦啦。谢谢你出现在我的生活里。不管我们平时见得多还是少、离得远还是近，能有你这个朋友，我都觉得很幸运。</p>
+      <p id="p2">新的一年，不用事事顺利，但愿你事事都有人陪。想做的事就去做，累了就回头，我一直在。</p>
       <p class="big-quote">世界很大，<br>幸好有你。</p>
-      <p>新年快乐。2027，我们继续做朋友。</p>
-      <p class="sign">—— <span id="fromName">你的老朋友</span></p>
+      <p id="p3">新年快乐。2027，我们继续做朋友。</p>
+      <p class="sign">—— <span id="fromName">袁奥</span></p>
       <div class="card-foot"><span>2026.12.31 — 2027</span><span>♡</span></div>
     </article>
   </section>
@@ -332,8 +332,28 @@ section{position:relative;padding:78px 20px 20px}
     }
   }
 
-  var COLORS = ['#ffd27f', '#ff8fa8', '#8fe6ff', '#c9a6ff', '#9dffcf', '#fff3d6'];
-  var WORDS = ['新年快乐', '有你真好', '一起跨年', '平安喜乐', '明年见', '友谊长存', '一起暴富', '顺顺利利'];
+  var COLORS = ['#ffd27f', '#ff8fa8', '#8fe6ff', '#c9a6ff', '#9dffcf', '#fff3d6', '#ffb36b', '#ff6f91'];
+  var WORDS = [
+    '新年快乐', '有你真好', '一起跨年', '平安喜乐', '明年见', '友谊长存',
+    '一起暴富', '顺顺利利', '万事胜意', '岁岁欢愉', '未来可期', '一路生花',
+    '得偿所愿', '心想事成', '天天开心', '好运连连', '感谢遇见', '认识你真好',
+    '继续做朋友', '有空常见面', '2027 加油', '吃好睡好', '少熬夜', '抱抱'
+  ];
+  var lastWish = '';
+  function pickWish() {
+    var w = '';
+    for (var i = 0; i < 6; i++) {
+      w = WORDS[(Math.random() * WORDS.length) | 0];
+      if (w !== lastWish) break;
+    }
+    lastWish = w;
+    return w;
+  }
+  function pickShape() {
+    if (Math.random() < 0.12) return 'heart';
+    var list = ['peony', 'peony', 'ring', 'ring', 'willow', 'double', 'double', 'palm'];
+    return list[(Math.random() * list.length) | 0];
+  }
 
   function launchFirework(x, y, opts) {
     opts = opts || {};
@@ -345,23 +365,78 @@ section{position:relative;padding:78px 20px 20px}
       vy: -((H + 12 - y) / 0.55),
       color: opts.color || COLORS[(Math.random() * COLORS.length) | 0],
       count: opts.count || (reduce ? 34 : 64),
-      word: opts.word || (Math.random() < 0.4 ? WORDS[(Math.random() * WORDS.length) | 0] : null)
+      shape: opts.shape || pickShape(),
+      word: opts.word || (Math.random() < 0.35 ? pickWish() : null)
     });
     sfxLaunch();
   }
 
-  function burstNow(x, y, color, count, word) {
+  function addPart(x, y, vx, vy, color, life, size, grav, drag) {
+    parts.push({ x: x, y: y, ox: x, oy: y, vx: vx, vy: vy, life: life, max: life, size: size, color: color, grav: grav || 130, drag: drag || 0.955 });
+  }
+
+  function burstNow(x, y, color, count, word, shape) {
     if (parts.length > 1400) return;
     var n = count || (reduce ? 30 : 60);
-    flashes.push({ x: x, y: y, life: 0.32, max: 0.32, r: 40 + n * 0.9, color: color });
-    for (var i = 0; i < n; i++) {
-      var ang = Math.random() * 6.2832;
-      var sp = rand(70, 330) * (Math.random() < 0.2 ? 1.25 : 1) * (reduce ? 0.7 : 1);
-      parts.push({ x: x, y: y, ox: x, oy: y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, life: rand(0.9, 1.7), max: 1.7, size: rand(1.4, 2.7), color: color });
-    }
-    for (var j = 0; j < Math.round(n * 0.3); j++) {
-      var a2 = Math.random() * 6.2832, sp2 = rand(20, 110);
-      parts.push({ x: x, y: y, ox: x, oy: y, vx: Math.cos(a2) * sp2, vy: Math.sin(a2) * sp2, life: rand(0.5, 0.95), max: 0.95, size: rand(1, 1.8), color: '#fff6e0' });
+    var col = color || COLORS[(Math.random() * COLORS.length) | 0];
+    var alt = COLORS[(Math.random() * COLORS.length) | 0];
+    if (alt === col) alt = col === '#fff3d6' ? '#ffd27f' : '#fff3d6';
+    var s = shape || pickShape();
+    var m = reduce ? 0.7 : 1;
+    flashes.push({ x: x, y: y, life: 0.32, max: 0.32, r: 40 + n * 0.9, color: col });
+    var i, k;
+
+    if (s === 'ring') {
+      var base = rand(170, 230) * m;
+      for (i = 0; i < n; i++) {
+        var ang = (i / n) * 6.2832 + rand(-0.02, 0.02);
+        var sp = base + rand(-16, 16);
+        addPart(x, y, Math.cos(ang) * sp, Math.sin(ang) * sp, (i % 3 === 0) ? '#fff6e0' : col, rand(1.1, 1.4), rand(1.4, 2.4), 85, 0.966);
+      }
+      for (k = 0; k < Math.round(n * 0.3); k++) {
+        var a2 = Math.random() * 6.2832, s2 = rand(30, 100) * m;
+        addPart(x, y, Math.cos(a2) * s2, Math.sin(a2) * s2, alt, rand(0.7, 1.1), rand(1.2, 2.2));
+      }
+    } else if (s === 'willow') {
+      var wc = ['#ffd27f', '#ffe9c0', '#ffb36b'][(Math.random() * 3) | 0];
+      for (i = 0; i < Math.round(n * 0.85); i++) {
+        var a3 = Math.random() * 6.2832, s3 = rand(50, 200) * m;
+        addPart(x, y, Math.cos(a3) * s3, Math.sin(a3) * s3, (i % 4 === 0) ? '#fff6e0' : wc, rand(1.9, 2.8), rand(1.3, 2.3), 235, 0.93);
+      }
+    } else if (s === 'heart') {
+      for (i = 0; i < Math.round(n * 0.9); i++) {
+        var t = Math.random() * 6.2832;
+        var hx = 16 * Math.pow(Math.sin(t), 3);
+        var hy = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
+        var k3 = rand(9.5, 12.5) * m;
+        addPart(x, y, hx * k3 + rand(-8, 8), -hy * k3 + rand(-8, 8), (i % 4 === 0) ? '#fff0d0' : (i % 3 === 0 ? '#ffd27f' : '#ff8fa8'), rand(1.4, 1.9), rand(1.6, 2.6), 45, 0.965);
+      }
+    } else if (s === 'double') {
+      var b1 = rand(180, 260) * m;
+      for (i = 0; i < n; i++) {
+        var a4 = Math.random() * 6.2832, s4 = b1 + rand(-30, 30);
+        addPart(x, y, Math.cos(a4) * s4, Math.sin(a4) * s4, col, rand(1.0, 1.5), rand(1.4, 2.5));
+      }
+      for (k = 0; k < Math.round(n * 0.55); k++) {
+        var a5 = Math.random() * 6.2832, s5 = rand(40, 130) * m;
+        addPart(x, y, Math.cos(a5) * s5, Math.sin(a5) * s5, alt, rand(0.8, 1.2), rand(1.3, 2.3));
+      }
+    } else if (s === 'palm') {
+      var pc = ['#ffd27f', '#ffe9c0', '#ffb36b'][(Math.random() * 3) | 0];
+      for (i = 0; i < Math.round(n * 0.6); i++) {
+        var a6 = Math.random() * 6.2832, s6 = rand(150, 320) * m;
+        addPart(x, y, Math.cos(a6) * s6, Math.sin(a6) * s6, (i % 3 === 0) ? '#fff6e0' : pc, rand(1.6, 2.4), rand(2.1, 3.2), 255, 0.925);
+      }
+    } else {
+      for (i = 0; i < n; i++) {
+        var a7 = Math.random() * 6.2832;
+        var s7 = rand(70, 330) * (Math.random() < 0.2 ? 1.25 : 1) * m;
+        addPart(x, y, Math.cos(a7) * s7, Math.sin(a7) * s7, col, rand(0.9, 1.7), rand(1.4, 2.7));
+      }
+      for (k = 0; k < Math.round(n * 0.3); k++) {
+        var a8 = Math.random() * 6.2832, s8 = rand(20, 110) * m;
+        addPart(x, y, Math.cos(a8) * s8, Math.sin(a8) * s8, '#fff6e0', rand(0.5, 0.95), rand(1, 1.8));
+      }
     }
     if (word) floats.push({ x: Math.min(Math.max(x, 74), W - 74), y: y - 24, life: 2.2, max: 2.2, text: word });
     sfxBoom();
@@ -398,18 +473,18 @@ section{position:relative;padding:78px 20px 20px}
       ctx.arc(r.x, r.y, 2, 0, 6.2832);
       ctx.fill();
       if (r.y <= r.ty) {
-        burstNow(r.x, r.ty, r.color, r.count, r.word);
+        burstNow(r.x, r.ty, r.color, r.count, r.word, r.shape);
         rockets.splice(i, 1);
       }
     }
-    var drag = Math.pow(0.955, dt * 60);
     for (var k = parts.length - 1; k >= 0; k--) {
       var p = parts[k];
       p.life -= dt;
       if (p.life <= 0) { parts.splice(k, 1); continue; }
       p.ox = p.x; p.oy = p.y;
       p.x += p.vx * dt; p.y += p.vy * dt;
-      p.vx *= drag; p.vy = p.vy * drag + 130 * dt;
+      var pd = Math.pow(p.drag || 0.955, dt * 60);
+      p.vx *= pd; p.vy = p.vy * pd + (p.grav || 130) * dt;
       var a = Math.max(0, Math.min(1, p.life / p.max * 1.15));
       ctx.globalAlpha = a;
       ctx.strokeStyle = p.color;
@@ -731,14 +806,23 @@ section{position:relative;padding:78px 20px 20px}
   var qp = new URLSearchParams(location.search);
   var clean = function (s) { return String(s || '').replace(/[<>]/g, '').trim().slice(0, 16); };
   var toName = clean(qp.get('to'));
-  var fromName = clean(qp.get('from'));
+  var fromName = clean(qp.get('from')) || '袁奥';
+  var variant = String(qp.get('v') || '').toLowerCase();
+  var isNet = variant === 'net' || variant === 'wangyou' || variant === '网友';
+  document.getElementById('fromName').textContent = fromName;
+  if (isNet) {
+    document.getElementById('p1').textContent = '这一年辛苦啦。谢谢你出现在我的屏幕里。虽然我们可能隔着千里、甚至还没见过面，但能在茫茫人海里认识你，真的是一件很奇妙也很幸运的事。';
+    document.getElementById('p2').textContent = '新的一年，不用事事顺利，但愿你事事都有人陪。隔着屏幕也要好好吃饭、好好睡觉；想说的话随时发给我，我都在。';
+    document.getElementById('p3').textContent = '新年快乐。2027，我们在屏幕两端继续做朋友。';
+  }
   if (toName) {
     document.getElementById('toName').textContent = toName;
     document.title = targetYear + ' · 写给' + toName + '的新年祝福';
+  } else if (isNet) {
+    document.title = targetYear + ' · 写给网友们的新年祝福';
   } else {
     document.title = targetYear + ' · 一起跨年 ｜ 写给好朋友';
   }
-  if (fromName) document.getElementById('fromName').textContent = fromName;
 
   var toastEl = document.getElementById('toast');
   var toastTimer = null;
@@ -838,7 +922,7 @@ section{position:relative;padding:78px 20px 20px}
   fireBtn.addEventListener('click', function () {
     armAudio();
     var r = fireBtn.getBoundingClientRect();
-    launchFirework(r.left + r.width / 2 + rand(-40, 40), Math.max(70, r.top - rand(120, 200)), { count: 110, word: '有你真好' });
+    launchFirework(r.left + r.width / 2 + rand(-40, 40), Math.max(70, r.top - rand(120, 200)), { count: 110, word: pickWish(), shape: pickShape() });
   });
 
   document.addEventListener('click', function (e) {
